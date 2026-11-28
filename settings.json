@@ -1,0 +1,9 @@
+{
+  "camera": "auto",
+  "engine_level": 5,
+  "human_color": "white",
+  "coach": true,
+  "auto_orient": true,
+  "collect_training_data": false,
+  "save_debug_images": true
+}

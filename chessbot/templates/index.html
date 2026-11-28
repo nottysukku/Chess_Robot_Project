@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Robot</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">♞</span> Chess Robot</div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="play">Play</button>
+    <button class="tab" data-tab="train">Training photos</button>
+    <button class="tab" data-tab="setup">Camera setup</button>
+  </nav>
+  <div class="chips">
+    <span class="chip" id="chip-camera"><i></i><b>Camera</b></span>
+    <span class="chip" id="chip-board"><i></i><b>Board</b></span>
+    <span class="chip" id="chip-engine"><i></i><b>Engine</b></span>
+  </div>
+</header>
+
+<!-- ============================== PLAY ============================== -->
+<main id="tab-play" class="tabpane active">
+  <section class="col-video">
+    <div class="card video-card">
+      <div class="card-head">
+        <div class="seg" id="view-seg">
+          <button class="on" data-mode="live">Camera</button>
+          <button data-mode="topdown">Top-down</button>
+        </div>
+        <div class="vision-line"><span class="dot" id="motion-dot"></span><span id="motion-text">—</span></div>
+      </div>
+      <div class="video-wrap"><img id="video" alt="Live board view"></div>
+      <div class="vision-detail" id="vision-detail">No detections yet.</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Moves</div>
+      <div id="moves" class="moves muted">No moves yet.</div>
+    </div>
+
+    <div class="card controls">
+      <div class="card-title">Game</div>
+      <div class="row">
+        <div class="seg" id="color-seg">
+          <button class="on" data-color="white">Play White</button>
+          <button data-color="black">Play Black</button>
+        </div>
+      </div>
+      <label class="slider">Engine strength
+        <input type="range" min="0" max="20" id="level"><span id="level-name">—</span>
+      </label>
+      <button class="btn primary wide" id="btn-new">Start new game</button>
+      <div class="row gap">
+        <button class="btn" id="btn-hint">💡 Hint</button>
+        <button class="btn" id="btn-takeback">↶ Take back</button>
+        <button class="btn" id="btn-resync" title="Use when the board is right but the app is confused">⟳ Re-sync</button>
+      </div>
+      <form class="row gap" id="move-form">
+        <input id="move-input" placeholder="Type a move: e4, Nf3, e7e8q" autocomplete="off">
+        <button class="btn" type="submit">Enter</button>
+      </form>
+      <div class="toggles">
+        <label><input type="checkbox" id="t-voice" checked> Voice</label>
+        <label><input type="checkbox" id="t-coach"> Rate my moves</label>
+        <label><input type="checkbox" id="t-hints"> Always show best move</label>
+        <label><input type="checkbox" id="t-orient"> Auto-detect orientation</label>
+        <label><input type="checkbox" id="t-collect"> Save training crops while playing</label>
+        <label>Promote to
+          <select id="promo"><option value="q">Queen</option><option value="r">Rook</option>
+            <option value="b">Bishop</option><option value="n">Knight</option></select></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="col-side">
+    <div class="card guide" id="guide">
+      <div class="phase-chip" id="phase-chip">IDLE</div>
+      <h1 id="msg-title">Welcome</h1>
+      <p id="msg-detail" class="muted"></p>
+      <div id="msg-big" class="bigmove hidden"></div>
+      <ol id="msg-steps" class="steps hidden"></ol>
+      <div class="guide-actions">
+        <button class="btn primary hidden" id="btn-engine-done">I made the move</button>
+        <button class="btn hidden" id="btn-matches">Board matches screen</button>
+      </div>
+      <div id="coach" class="coach hidden"></div>
+      <ul id="warnings" class="warnings"></ul>
+    </div>
+
+    <div class="card board-card">
+      <div class="board-row">
+        <div class="evalbar" title="Evaluation (White's view)">
+          <div class="eval-black" id="eval-black"></div>
+          <span id="eval-text">0.0</span>
+        </div>
+        <img id="board" alt="Digital board" src="/api/board.svg">
+      </div>
+    </div>
+
+  </section>
+</main>
+
+<!-- ============================== TRAINING ============================== -->
+<main id="tab-train" class="tabpane">
+  <section class="col-video">
+    <div class="card video-card">
+      <div class="card-head"><div class="card-title">Live top-down view (White at the bottom)</div>
+        <div class="vision-line"><span class="dot" id="motion-dot2"></span><span id="motion-text2">—</span></div></div>
+      <div class="video-wrap square"><img id="video-train" alt="Top-down view"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Where and how to take the photos</div>
+      <ul class="tips">
+        <li><b>Always from the stand.</b> Every photo is taken by the phone in its playing position — never by hand. The app cuts out all 64 squares itself and labels them from the diagram.</li>
+        <li><b>Don't move the phone</b> between photos. If it moves, recalibrate under <i>Camera setup</i> before continuing.</li>
+        <li><b>Two photos per arrangement:</b> after the first, give every piece a small twist (especially knights) and take the second.</li>
+        <li><b>Two lighting rounds:</b> do all 8 arrangements in your normal light, then again with different light (e.g. lamp on/off, curtains open). This makes the model robust.</li>
+        <li><b>Hands out of view</b> when the countdown ends. The photo is refused if anything is moving.</li>
+        <li>Training crops land in <code>piece_dataset/</code>; train with <code>python train_piece_classifier.py</code>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="col-side">
+    <div class="card">
+      <div class="steps-nav" id="step-dots"></div>
+      <h1 id="step-title">—</h1>
+      <p id="step-how" class="muted"></p>
+      <div class="diagram-wrap"><img id="step-diagram" alt="Target arrangement"></div>
+      <p class="muted small">Copy this exactly (White at the bottom, a-file on the left), take your hands away, then press the button.</p>
+      <div class="row gap">
+        <button class="btn" id="step-prev">← Previous</button>
+        <button class="btn primary grow" id="step-capture">📸 Take photo</button>
+        <button class="btn" id="step-next">Next →</button>
+      </div>
+      <div id="step-status" class="muted small">Photos of this arrangement: 0</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Collected so far</div>
+      <div class="counts" id="counts"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ============================== SETUP ============================== -->
+<main id="tab-setup" class="tabpane">
+  <section class="col-video">
+    <div class="card video-card">
+      <div class="card-head"><div class="card-title">Camera view</div></div>
+      <div class="video-wrap"><img id="video-setup" alt="Camera view"></div>
+    </div>
+  </section>
+  <section class="col-side">
+    <div class="card">
+      <div class="card-title">Phone placement</div>
+      <ul class="advice" id="advice"><li>Calibrate first to get advice.</li></ul>
+      <div class="pose" id="pose"></div>
+      <svg viewBox="0 0 360 170" class="ideal" aria-label="Ideal setup: phone straight above the board centre">
+        <rect x="20" y="150" width="280" height="8" fill="#5c4632"/>
+        <rect x="90" y="140" width="140" height="10" fill="#c9b48f"/>
+        <line x1="160" y1="40" x2="160" y2="138" stroke="#58a6ff" stroke-dasharray="4 4"/>
+        <line x1="160" y1="40" x2="85" y2="140" stroke="#3fb95088"/>
+        <line x1="160" y1="40" x2="235" y2="140" stroke="#3fb95088"/>
+        <rect x="135" y="26" width="50" height="10" rx="3" fill="#e6e9ee"/>
+        <line x1="290" y1="150" x2="290" y2="31" stroke="#8b95a3"/>
+        <text x="296" y="95" fill="#8b95a3" font-size="11">≈13–16</text>
+        <text x="296" y="108" fill="#8b95a3" font-size="11">squares</text>
+        <text x="20" y="20" fill="#e6e9ee" font-size="12">Ideal: lens over the board centre, looking straight down</text>
+      </svg>
+      <ul class="tips">
+        <li>Board + its border should fill about 85–90% of the picture height, with a small margin.</li>
+        <li>Even, diffuse light. Avoid a lamp that throws long shadows or glare on the marble.</li>
+        <li>White's side should be the side nearest you; the app detects it at the start of each game.</li>
+        <li>Keep DroidCam open, phone plugged in, and turn on <i>Developer options → Stay awake</i>.</li>
+        <li>After moving the phone, press <b>Calibrate</b> again.</li>
+      </ul>
+      <div class="row gap">
+        <button class="btn primary grow" id="btn-calibrate">Calibrate board corners</button>
+        <button class="btn" id="btn-rot-l" title="Rotate board labels">⟲</button>
+        <button class="btn" id="btn-rot-r" title="Rotate board labels">⟳</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Pretrained YOLO piece detector</div>
+      <p class="muted small">Runs the off-the-shelf YOLOv8 chess model (NAKSTStudio, trained mostly on app screenshots and
+        standard pieces) on the current view. Move detection does <b>not</b> depend on it — it uses the known game
+        position, so it needs no training.</p>
+      <button class="btn" id="btn-yolo">Run YOLO on this frame</button>
+      <img id="yolo-img" class="yolo-img hidden" alt="YOLO detections">
+    </div>
+  </section>
+</main>
+
+<!-- ============================== CALIBRATION MODAL ============================== -->
+<div class="modal hidden" id="calib">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <h2>Mark the 4 corners of the 64 squares</h2>
+        <p class="muted small">Click the outer corners of the checkered area (inside the red border), in any order. Drag to adjust; the zoom helps you be precise. Then press Auto-snap.</p>
+      </div>
+      <button class="btn" id="calib-close">✕</button>
+    </div>
+    <div class="calib-canvas-wrap"><canvas id="calib-canvas"></canvas></div>
+    <div class="row gap">
+      <button class="btn" id="calib-refresh">Refresh image</button>
+      <button class="btn" id="calib-reset">Clear points</button>
+      <button class="btn" id="calib-snap">Auto-snap to grid</button>
+      <span class="grow muted small" id="calib-status"></span>
+      <button class="btn primary" id="calib-save">Save calibration</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,251 @@
+┌─────────────────────────────────────────────────────────────────┐
+│                    🎮 CHESS ROBOT - QUICK START                  │
+│                     AI Vision Gaming System                      │
+└─────────────────────────────────────────────────────────────────┘
+
+🚀 LAUNCH THE GUI GAME:
+═══════════════════════════════════════════════════════════════════
+
+    python chess_game_gui.py
+
+
+📋 WHAT YOU'LL SEE:
+═══════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────┬──────────────────────────┐
+│                                     │   ♟️ CHESS ROBOT         │
+│        📹 LIVE BOARD VIEW           │                          │
+│                                     │   STATUS                 │
+│   ┌───────────────────────────┐    │   ⚪ Ready to start      │
+│   │                           │    │                          │
+│   │  [Live Camera Feed with   │    │   CHOOSE YOUR COLOR      │
+│   │   Grid Overlay & Arrows]  │    │   ⬜ WHITE  ⬛ BLACK     │
+│   │                           │    │                          │
+│   │  🟢 Green Grid            │    │   GAME CONTROLS          │
+│   │  🟣 Purple Move Arrows    │    │   ▶️ START GAME         │
+│   │  🟡 Square Labels         │    │   🔍 DETECT MOVE        │
+│   │                           │    │   🔄 NEW GAME           │
+│   └───────────────────────────┘    │                          │
+│                                     │   BOARD POSITION         │
+│   📍 INSTRUCTION:                   │   [Live chess board]     │
+│   Make your move...                 │                          │
+│                                     │   LAST MOVE              │
+│                                     │   AI: e2e4              │
+└─────────────────────────────────────┴──────────────────────────┘
+
+
+🎯 HOW TO PLAY:
+═══════════════════════════════════════════════════════════════════
+
+STEP 1: Choose Your Color
+    ┌────────────────────────────────────────┐
+    │  Click: ⬜ PLAY WHITE (you go first)   │
+    │     or: ⬛ PLAY BLACK (AI goes first)  │
+    └────────────────────────────────────────┘
+
+STEP 2: Start Game
+    ┌────────────────────────────────────────┐
+    │  Click: ▶️ START GAME                  │
+    └────────────────────────────────────────┘
+
+STEP 3: Capture Initial Position
+    ┌────────────────────────────────────────┐
+    │  Click: 🔍 DETECT MOVE                 │
+    │  (captures starting position)          │
+    └────────────────────────────────────────┘
+
+STEP 4: Play Your Turn
+    ┌────────────────────────────────────────┐
+    │  1. Make move on physical board        │
+    │  2. Click: 🔍 DETECT MOVE              │
+    │  3. 🎵 Beep! Move confirmed           │
+    └────────────────────────────────────────┘
+
+STEP 5: AI Responds
+    ┌────────────────────────────────────────┐
+    │  🔊 AI: "I play E4. Move from E2 to E4"│
+    │  📹 Purple arrow shows move on screen  │
+    │  📍 Highlighted squares glow           │
+    │  ✋ YOU move the AI piece physically   │
+    │  🔍 Click: DETECT MOVE                 │
+    └────────────────────────────────────────┘
+
+STEP 6: Repeat!
+    Keep playing until checkmate! 🏁
+
+
+🌟 VISUAL FEATURES:
+═══════════════════════════════════════════════════════════════════
+
+📹 Live Camera Feed
+    • Real-time video from your camera
+    • Perspective-corrected top-down view
+    • Perfect square alignment
+
+🟢 Green Grid Overlay
+    • 8x8 grid perfectly aligned to squares
+    • Yellow coordinate labels (a-h, 1-8)
+    • Visual confirmation of calibration
+
+🟣 AI Move Visualization
+    • Purple arrow points from → to square
+    • Orange highlight on FROM square
+    • Purple highlight on TO square
+    • "AI MOVE" label above destination
+
+🔊 Voice Announcements
+    • AI speaks every move out loud
+    • "I play Knight F3. Move from G1 to F3"
+    • Move confirmations
+    • Game status updates
+
+💡 Color Coding
+    • 🟢 Green = System ready
+    • 🟣 Purple = AI move
+    • 🟠 Orange = Move detected
+    • 🔴 Red = Error/Illegal move
+
+🎵 Sound Effects
+    • Beep on move detected
+    • Different tone for AI move
+    • Error sound for illegal moves
+    • Victory fanfare on checkmate
+
+
+⚙️ CONTROLS EXPLAINED:
+═══════════════════════════════════════════════════════════════════
+
+⬜ PLAY WHITE
+    • You make the first move
+    • White pieces at bottom of camera view
+    • Traditional chess starting color
+
+⬛ PLAY BLACK  
+    • AI makes the first move
+    • Black pieces at bottom of camera view
+    • More challenging (AI sets the pace)
+
+▶️ START GAME
+    • Begins new game
+    • Activates camera feed
+    • Enables move detection
+    • If black: AI moves immediately
+
+🔍 DETECT MOVE
+    • Captures current board state
+    • Compares to previous state
+    • Validates move legality
+    • Triggers AI response
+
+🔄 NEW GAME
+    • Resets the board
+    • Clears move history
+    • Returns to color selection
+    • Keeps camera running
+
+
+❗ IMPORTANT TIPS:
+═══════════════════════════════════════════════════════════════════
+
+✅ DO:
+    • Keep lighting consistent
+    • Move one piece at a time
+    • Wait for AI arrow before moving AI pieces
+    • Click DETECT MOVE after every physical move
+    • Listen to voice instructions
+
+❌ DON'T:
+    • Move camera or board after calibration
+    • Touch pieces during detection
+    • Skip the DETECT MOVE button
+    • Make multiple moves at once
+    • Ignore illegal move warnings
+
+
+🏆 GAME FLOW EXAMPLE:
+═══════════════════════════════════════════════════════════════════
+
+1. [Setup board in starting position]
+
+2. Run: python chess_game_gui.py
+
+3. Click: ⬜ PLAY WHITE
+   🔊 "You are playing white"
+
+4. Click: ▶️ START GAME
+   🔊 "Game started. Good luck!"
+
+5. Click: 🔍 DETECT MOVE
+   Status: ✅ Initial position captured
+
+6. [Move pawn from e2 to e4]
+
+7. Click: 🔍 DETECT MOVE
+   Status: ✅ Move accepted: e4
+   🎵 Beep!
+
+8. 🤖 AI thinks...
+   🔊 "I play E5. Move from E7 to E5"
+   📹 [Purple arrow shows e7 → e5]
+   📍 [Squares highlighted]
+
+9. [YOU move black pawn e7 to e5]
+
+10. Click: 🔍 DETECT MOVE
+
+11. [Continue playing...]
+
+12. 🏁 CHECKMATE!
+    🔊 "Checkmate! You won!" (or "AI won!")
+    🎵 Victory fanfare!
+
+
+🛠️ TROUBLESHOOTING:
+═══════════════════════════════════════════════════════════════════
+
+"Camera not detected"
+    → Check CAMERA_INDEX in code (0, 1, or 2)
+    → Restart Iriun camera app
+
+"No move detected"
+    → Check lighting (must be consistent)
+    → Verify you moved exactly one piece
+    → Adjust EMPTY_THRESHOLD in code
+
+"Illegal move"
+    → Undo your move on the board
+    → Make a legal chess move
+    → Click DETECT MOVE again
+
+Grid misaligned
+    → Re-run: python calibrate_perspective.py
+    → Click corners more precisely
+
+No voice
+    → Text-to-speech is working, just no audio device
+    → Check Windows audio settings
+    → Install audio drivers
+
+
+📦 FILES IN YOUR PROJECT:
+═══════════════════════════════════════════════════════════════════
+
+chess_game_gui.py        ← 🌟 MAIN GUI GAME (USE THIS!)
+chess_game.py            ← Terminal version (basic)
+calibrate_perspective.py ← One-time calibration
+chessboard_mapper.py     ← Testing tool
+install_gui.bat          ← Auto-installer
+SETUP_GUIDE.md           ← Full documentation
+perspective.npy          ← Saved calibration data
+stockfish/               ← AI engine folder
+
+
+═══════════════════════════════════════════════════════════════════
+                       🎮 READY TO PLAY!
+═══════════════════════════════════════════════════════════════════
+
+                    python chess_game_gui.py
+
+            Choose your color → Start → Detect → PLAY!
+
+═══════════════════════════════════════════════════════════════════
