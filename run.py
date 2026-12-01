@@ -24,6 +24,7 @@ def main():
     ctl = Controller()
     server.ctl = ctl
     ctl.start()
+    threading.Thread(target=server.get_speaker().warmup, daemon=True).start()
     url = f"http://localhost:{args.port}"
     print(f"\n  Chess Robot running at {url}\n  (Ctrl+C to stop)\n")
     if not args.no_browser:

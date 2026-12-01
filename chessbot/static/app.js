@@ -69,15 +69,82 @@ function beep(kind) {
     }
   } catch { /* audio unavailable */ }
 }
-function speak(text) {
-  if (!$("t-voice").checked || !("speechSynthesis" in window)) return;
+let voiceMode = store.get("voiceMode", "vocoder");
+let vocoderAvailable = true;
+let ttsAbort = null;
+let ttsAudio = null;
+let ttsUrl = null;
+
+function stopSpeech() {
+  if (ttsAbort) { ttsAbort.abort(); ttsAbort = null; }
+  if (ttsAudio) { ttsAudio.pause(); ttsAudio.src = ""; ttsAudio = null; }
+  if (ttsUrl) { URL.revokeObjectURL(ttsUrl); ttsUrl = null; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+function browserSpeak(text) {
+  if (!("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
   u.rate = 1.0;
   speechSynthesis.speak(u);
 }
+
+async function speak(text, force = false) {
+  if ((!force && !$("t-voice").checked) || !text) return;
+  stopSpeech();
+  if (voiceMode === "vocoder" && vocoderAvailable) {
+    const ctrl = new AbortController();
+    ttsAbort = ctrl;
+    try {
+      const r = await fetch(`/api/tts?text=${encodeURIComponent(text)}`, { signal: ctrl.signal });
+      if (!r.ok) throw new Error("tts http " + r.status);
+      const blob = await r.blob();
+      if (ctrl.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      ttsUrl = url;
+      ttsAudio = audio;
+      const cleanup = () => {
+        if (ttsAudio === audio) ttsAudio = null;
+        if (ttsUrl === url) { URL.revokeObjectURL(url); ttsUrl = null; }
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      /* fall through to browser voice */
+    }
+  }
+  browserSpeak(text);
+}
+
 $("t-voice").checked = store.get("voice", true);
-$("t-voice").addEventListener("change", e => store.set("voice", e.target.checked));
+$("t-voice").addEventListener("change", e => {
+  store.set("voice", e.target.checked);
+  if (!e.target.checked) stopSpeech();
+});
+$("voice-mode").value = voiceMode;
+$("voice-mode").addEventListener("change", e => {
+  voiceMode = e.target.value;
+  store.set("voiceMode", voiceMode);
+  stopSpeech();
+});
+$("btn-voice-test").addEventListener("click", () => {
+  speak("English vocoder active. I play knight to f3.", true);
+});
+fetch("/api/tts/status").then(r => r.json()).then(st => {
+  vocoderAvailable = !!st.available;
+  const opt = $("voice-mode").querySelector('option[value="vocoder"]');
+  if (!vocoderAvailable && opt) {
+    opt.disabled = true;
+    opt.textContent = "English vocoder (not installed)";
+    if (voiceMode === "vocoder") { voiceMode = "browser"; $("voice-mode").value = "browser"; }
+  }
+}).catch(() => {});
 
 /* ---------------- state rendering ---------------- */
 const PHASE_LABEL = { idle: "IDLE", sync: "SETTING UP", human: "YOUR MOVE", thinking: "ENGINE THINKING",
@@ -430,6 +497,144 @@ $("calib-save").addEventListener("click", async () => {
   if (cal.pts.length !== 4) return toast("Place 4 corners first");
   const r = await post("/api/calibration", { corners: cal.pts, frame_size: cal.size });
   if (r.ok) { $("calib").classList.add("hidden"); toast("Calibration saved", true); }
+});
+
+/* ---------------- detect & resume position ---------------- */
+const FEN_GLYPH = { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
+  k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const PALETTE = ["K", "Q", "R", "B", "N", "P", "k", "q", "r", "b", "n", "p", ""];
+const pos = { grid: Array.from({ length: 8 }, () => Array(8).fill("")),
+  turn: "white", color: "white", sel: null, low: new Set() };
+
+function parseFenGrid(fen) {
+  const placement = (fen || "").split(" ")[0] || "8/8/8/8/8/8/8/8";
+  return placement.split("/").map(row => {
+    const out = [];
+    for (const ch of row) {
+      if (ch >= "1" && ch <= "8") out.push(...Array(+ch).fill(""));
+      else out.push(ch);
+    }
+    while (out.length < 8) out.push("");
+    return out.slice(0, 8);
+  });
+}
+
+function buildFen() {
+  const rows = pos.grid.map(row => {
+    let s = "", empty = 0;
+    for (const c of row) {
+      if (!c) empty++;
+      else { if (empty) { s += empty; empty = 0; } s += c; }
+    }
+    return s + (empty || "");
+  });
+  let castling = "";
+  if (pos.grid[7][4] === "K") { if (pos.grid[7][7] === "R") castling += "K"; if (pos.grid[7][0] === "R") castling += "Q"; }
+  if (pos.grid[0][4] === "k") { if (pos.grid[0][7] === "r") castling += "k"; if (pos.grid[0][0] === "r") castling += "q"; }
+  return `${rows.join("/")} ${pos.turn === "black" ? "b" : "w"} ${castling || "-"} - 0 1`;
+}
+
+function renderPosBoard() {
+  const el = $("pos-board");
+  el.innerHTML = "";
+  const flip = pos.color === "black";
+  for (let vi = 0; vi < 8; vi++) {
+    const r = flip ? 7 - vi : vi;
+    for (let vj = 0; vj < 8; vj++) {
+      const f = flip ? 7 - vj : vj;
+      const sqName = "abcdefgh"[f] + (8 - r);
+      const sq = document.createElement("div");
+      const light = (r + f) % 2 === 0;
+      const sel = pos.sel && pos.sel[0] === r && pos.sel[1] === f;
+      sq.className = "pos-sq " + (light ? "light" : "dark") + (sel ? " sel" : "") + (pos.low.has(sqName) ? " low" : "");
+      sq.title = sqName;
+      const ch = pos.grid[r][f];
+      if (ch) {
+        const sp = document.createElement("span");
+        sp.className = ch === ch.toUpperCase() ? "wp" : "bp";
+        sp.textContent = FEN_GLYPH[ch] || ch;
+        sq.appendChild(sp);
+      }
+      sq.addEventListener("click", () => { pos.sel = [r, f]; renderPosBoard(); });
+      el.appendChild(sq);
+    }
+  }
+  document.querySelectorAll("#pos-turn-seg button").forEach(b => b.classList.toggle("on", b.dataset.turn === pos.turn));
+  document.querySelectorAll("#pos-color-seg button").forEach(b => b.classList.toggle("on", b.dataset.color === pos.color));
+}
+
+function buildPalette() {
+  const pal = $("pos-palette");
+  pal.innerHTML = "";
+  for (const ch of PALETTE) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = ch ? "" : "clear";
+    b.textContent = ch ? FEN_GLYPH[ch] : "Clear";
+    b.title = ch ? `Set ${ch}` : "Empty square";
+    b.addEventListener("click", () => {
+      if (!pos.sel) return toast("Click a square on the detected board first");
+      const [r, f] = pos.sel;
+      pos.grid[r][f] = ch;
+      pos.low.delete("abcdefgh"[f] + (8 - r));
+      renderPosBoard();
+    });
+    pal.appendChild(b);
+  }
+}
+buildPalette();
+
+async function scanPosition() {
+  $("pos-status").textContent = "Scanning board from camera…";
+  $("pos-continue").disabled = true;
+  const r = await post("/api/detect_position", { turn: pos.turn });
+  $("pos-continue").disabled = false;
+  if (!r.ok) {
+    $("pos-status").textContent = r.error || "Detection failed.";
+    return;
+  }
+  pos.grid = parseFenGrid(r.fen);
+  pos.turn = r.turn || pos.turn;
+  pos.low = new Set(r.low_conf_squares || []);
+  pos.sel = null;
+  renderPosBoard();
+  const pct = Math.round((r.avg_conf || 0) * 100);
+  $("pos-status").textContent = r.issue
+    ? `${r.piece_count} pieces (${pct}% conf) — ${r.issue}`
+    : `${r.piece_count} pieces detected (${pct}% avg confidence).${pos.low.size ? " Amber dots = low confidence." : ""}`;
+}
+
+function closePosModal() {
+  $("pos-modal").classList.add("hidden");
+  $("pos-cam").src = "";
+}
+
+$("btn-detect-pos").addEventListener("click", () => {
+  pos.color = chosenColor;
+  pos.turn = "white";
+  $("pos-modal").classList.remove("hidden");
+  $("pos-cam").src = `/video_feed?mode=topdown&t=${Date.now()}`;
+  scanPosition();
+});
+$("pos-close").addEventListener("click", closePosModal);
+$("pos-rescan").addEventListener("click", scanPosition);
+$("pos-rot-l").addEventListener("click", async () => { await post("/api/rotate", { delta: -1 }); await scanPosition(); });
+$("pos-rot-r").addEventListener("click", async () => { await post("/api/rotate", { delta: 1 }); await scanPosition(); });
+document.querySelectorAll("#pos-turn-seg button").forEach(b => b.addEventListener("click", () => {
+  pos.turn = b.dataset.turn; renderPosBoard();
+}));
+document.querySelectorAll("#pos-color-seg button").forEach(b => b.addEventListener("click", () => {
+  pos.color = b.dataset.color; renderPosBoard();
+}));
+$("pos-continue").addEventListener("click", async () => {
+  const fen = buildFen();
+  const r = await post("/api/resume_position", { fen, color: pos.color, level: +$("level").value });
+  if (r.ok) {
+    chosenColor = pos.color;
+    document.querySelectorAll("#color-seg button").forEach(x => x.classList.toggle("on", x.dataset.color === chosenColor));
+    closePosModal();
+    toast("Resumed game from detected position", true);
+  }
 });
 
 /* ---------------- boot ---------------- */

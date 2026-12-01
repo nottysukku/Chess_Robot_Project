@@ -231,27 +231,48 @@ class MoveMatcher:
             out[chess.square_name(sq)] = round(float(D24[disk].mean()), 3)
         return out
 
-    def evaluate(self, board, D, expected=None, promotion=chess.QUEEN):
+    def evaluate(self, board, D, expected=None, promotion=chess.QUEEN, clf_probs=None, clf_fn=None):
         n = self.geom.canvas_size(SCORE_PPS)
         D24 = cv2.resize(D, (n, n), interpolation=cv2.INTER_AREA)
         total = float(D24.sum()) / self.sq_px
         result = {"total_change": round(total, 3), "candidates": [], "best": None,
-                  "accepted": False, "reason": "", "squares": self.square_levels(D24)}
+                  "accepted": False, "reason": "", "squares": self.square_levels(D24),
+                  "clf_probs": None}
         if total < 0.3:
             result["reason"] = "no_change"
             return result
+        if clf_probs is None and clf_fn is not None:
+            clf_probs = clf_fn()
+        result["clf_probs"] = clf_probs
+
+        if clf_probs is not None:
+            from . import dataset
+            from .classifier import square_match
+
         scored = []
         for mv in board.legal_moves:
             if mv.promotion and mv.promotion != promotion:
                 continue
+            per = self._squares(board, mv)
             evs, union = [], None
-            for sq, h in self._squares(board, mv).items():
+            for sq, h in per.items():
                 f = self.geom.footprint(sq, h, SCORE_PPS)
                 evs.append(float(D24[f].mean()))
                 union = f if union is None else (union | f)
             explained = float(D24[union].sum()) / self.sq_px
-            scored.append({"move": mv, "score": sum(e - self.BETA for e in evs),
-                           "min_ev": min(evs), "explained": explained})
+            pix_score = sum(e - self.BETA for e in evs)
+            clf_min, clf_mean = None, None
+            score = pix_score
+            if clf_probs is not None:
+                b2 = board.copy()
+                b2.push(mv)
+                clf_evs = [square_match(clf_probs[sq], dataset.label_for(b2.piece_at(sq))) for sq in per]
+                clf_min = min(clf_evs)
+                clf_mean = sum(clf_evs) / len(clf_evs)
+                score = pix_score + 0.85 * (clf_mean - 0.5) * len(evs)
+            scored.append({"move": mv, "score": score, "pix_score": pix_score,
+                           "min_ev": min(evs), "explained": explained,
+                           "clf_min": clf_min, "clf_mean": clf_mean})
         if not scored:
             result["reason"] = "no_legal_moves"
             return result
@@ -261,24 +282,30 @@ class MoveMatcher:
         frac = best["explained"] / max(total, 1e-6)
         result["candidates"] = [
             {"uci": r["move"].uci(), "san": board.san(r["move"]), "score": round(r["score"], 3),
-             "coverage": round(r["min_ev"], 3)} for r in scored[:4]]
+             "coverage": round(r["min_ev"], 3),
+             **({"clf": round(r["clf_min"], 2)} if r["clf_min"] is not None else {})}
+            for r in scored[:4]]
         result["best"] = best["move"]
         result["residual"] = round(total - best["explained"], 3)
         result["explained_frac"] = round(frac, 3)
         result["margin"] = round(best["score"] - (runner["score"] if runner else -1.0), 3)
 
+        clf_ok = (best["clf_min"] is not None and best["clf_min"] >= 0.65 and best["clf_mean"] >= 0.75)
         if expected is not None and best["move"] == expected:
-            ok = best["min_ev"] >= 0.10 and frac >= 0.35
+            ok = (best["min_ev"] >= 0.10 and frac >= 0.35) or (clf_ok and best["min_ev"] >= 0.05)
             result["accepted"] = bool(ok)
             result["reason"] = "ok" if ok else "weak"
             return result
         clear_winner = (runner is None or runner["min_ev"] < 0.6 * best["min_ev"]
-                        or result["margin"] >= 0.25)
-        if best["min_ev"] < self.MIN_EVIDENCE:
+                        or result["margin"] >= 0.25
+                        or (clf_ok and (runner["clf_min"] is None or best["clf_min"] - runner["clf_min"] >= 0.25)))
+        min_ev_req = 0.06 if clf_ok else (0.22 if (best["clf_min"] is not None and best["clf_min"] < 0.35) else self.MIN_EVIDENCE)
+        min_exp_req = 0.30 if clf_ok else self.MIN_EXPLAINED
+        if best["min_ev"] < min_ev_req:
             result["reason"] = "weak"
         elif not clear_winner:
             result["reason"] = "ambiguous"
-        elif frac < self.MIN_EXPLAINED:
+        elif frac < min_exp_req:
             result["reason"] = "extra_changes"
         else:
             result["accepted"] = True

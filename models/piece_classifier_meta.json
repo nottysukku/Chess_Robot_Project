@@ -1,0 +1,56 @@
+{
+  "trained_at": "2026-12-01T12:24:23",
+  "classes": [
+    "wp",
+    "wn",
+    "wb",
+    "wr",
+    "wq",
+    "wk",
+    "bp",
+    "bn",
+    "bb",
+    "br",
+    "bq",
+    "bk",
+    "empty"
+  ],
+  "img_size": [
+    96,
+    96
+  ],
+  "val_accuracy": 0.8033,
+  "val_loss": 0.7225,
+  "train_samples": 337,
+  "val_samples": 61,
+  "train_counts": {
+    "wp": 46,
+    "wn": 12,
+    "wb": 11,
+    "wr": 11,
+    "wq": 5,
+    "wk": 6,
+    "bp": 47,
+    "bn": 10,
+    "bb": 9,
+    "br": 9,
+    "bq": 5,
+    "bk": 3,
+    "empty": 163
+  },
+  "val_counts": {
+    "wp": 9,
+    "wn": 1,
+    "wb": 2,
+    "wr": 1,
+    "wq": 1,
+    "wk": 1,
+    "bp": 8,
+    "bn": 2,
+    "bb": 3,
+    "br": 1,
+    "bq": 1,
+    "bk": 4,
+    "empty": 27
+  }
+}

@@ -5,7 +5,7 @@ import time
 
 from flask import Flask, Response, jsonify, render_template, request
 
-from . import dataset
+from . import dataset, tts
 
 app = Flask(__name__)
 ctl = None  # set by run.py
@@ -114,6 +114,18 @@ def new_game():
     return jsonify(ctl.new_game(b.get("color"), b.get("level")))
 
 
+@app.post("/api/detect_position")
+def detect_position():
+    b = _body()
+    return jsonify(ctl.detect_position(b.get("turn", "white")))
+
+
+@app.post("/api/resume_position")
+def resume_position():
+    b = _body()
+    return jsonify(ctl.resume_position(b.get("fen", ""), b.get("color"), b.get("level")))
+
+
 @app.post("/api/move")
 def move():
     return jsonify(ctl.manual_move(_body().get("move", "")))
@@ -145,6 +157,47 @@ def settings():
 
 
 _yolo = None
+_speaker = None
+
+
+def get_speaker():
+    global _speaker
+    if _speaker is None:
+        _speaker = tts.EnglishSpeaker()
+    return _speaker
+
+
+# ------------------------------------------------------------------ speech
+@app.get("/api/tts/status")
+def tts_status():
+    sp = get_speaker()
+    return jsonify(available=tts.available(), voices=sp.list_voices(), default=sp.default_voice)
+
+
+@app.route("/api/tts", methods=["GET", "POST"])
+def tts_speak():
+    if request.method == "POST":
+        b = _body()
+        text = b.get("text", "")
+        voice = b.get("voice")
+        speed = b.get("speed", 1.0)
+    else:
+        text = request.args.get("text", "")
+        voice = request.args.get("voice")
+        speed = request.args.get("speed", 1.0)
+    text = str(text or "").strip()
+    if not text:
+        return Response("empty text", status=400)
+    if not tts.available():
+        return Response("English vocoder model not installed", status=503)
+    try:
+        spd = float(speed)
+    except (TypeError, ValueError):
+        spd = 1.0
+    wav = get_speaker().synthesize(text, voice_name=voice, speed=spd)
+    if wav is None:
+        return Response("English vocoder unavailable", status=503)
+    return Response(wav, mimetype="audio/wav", headers={"Cache-Control": "public, max-age=300"})
 
 
 @app.get("/api/yolo_test.jpg")

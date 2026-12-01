@@ -22,6 +22,7 @@ import chess.svg
 
 from . import config, dataset
 from .camera import Camera
+from .classifier import PieceClassifier, available as classifier_available, find_move_from_board, infer_position
 from .engine import (Engine, PIECE_NAME, classify, color_name, cp_white, describe_score,
                      execution_steps, level_name, san_to_speech, threats_against)
 from .geometry import BoardGeometry, refine_corners
@@ -119,6 +120,7 @@ class Controller:
         self.coach = None
         self.jobs = queue.Queue()
         self._eval_cache = {}
+        self.classifier = PieceClassifier()
 
         try:
             self.engine = Engine(config.STOCKFISH_PATH)
@@ -132,6 +134,7 @@ class Controller:
         self.camera.start()
         threading.Thread(target=self._vision_loop, daemon=True).start()
         threading.Thread(target=self._coach_loop, daemon=True).start()
+        threading.Thread(target=self.classifier.warmup, daemon=True).start()
 
     def shutdown(self):
         self.camera.stop()
@@ -245,7 +248,29 @@ class Controller:
         D, info = change_map(self.ref, canvas, self.geom.valid_mask(WORK_PPS),
                              ignore=self._ignore_mask(frame))
         expected = self.pending if self.phase == Phase.EXECUTE else None
-        res = self.matcher.evaluate(self.board, D, expected=expected, promotion=self.promotion)
+        res = self.matcher.evaluate(
+            self.board, D, expected=expected, promotion=self.promotion,
+            clf_fn=lambda: self.classifier.predict_board(frame, self.geom),
+        )
+        best = res.get("best")
+        if not res["accepted"] and res.get("clf_probs") is not None:
+            fb = find_move_from_board(self.board, res["clf_probs"], expected=expected,
+                                      promotion=self.promotion)
+            if fb["move"] is not None:
+                best = fb["move"]
+                res["best"] = best
+                res["accepted"] = True
+                res["reason"] = "ok"
+                res["candidates"] = [{"uci": best.uci(), "san": self.board.san(best),
+                                      "score": round(fb["score"], 3), "coverage": 1.0}]
+            elif fb.get("board_matches"):
+                self._set_reference(canvas, frame)
+                self.last_vision = {
+                    "time": time.strftime("%H:%M:%S"), "reason": "ok", "accepted": False,
+                    "best": None, "candidates": [], "total_change": res["total_change"],
+                    "residual": 0.0, "margin": 0.0, "shift": info["shift"], "hot_squares": [],
+                }
+                return
         best = res.get("best")
         self.last_vision = {
             "time": time.strftime("%H:%M:%S"), "reason": res["reason"], "accepted": res["accepted"],
@@ -519,6 +544,60 @@ class Controller:
                 self.sync_attempted = False
                 self._msg("Set up the starting position",
                           "Put all 32 pieces on their starting squares and take your hands away.", "info")
+        self.publish()
+        return {"ok": True}
+
+    def detect_position(self, turn="white"):
+        with self.lock:
+            frame = None if self.latest_frame is None else self.latest_frame.copy()
+            geom = self.geom
+        if frame is None or geom is None:
+            return {"ok": False, "error": "Camera or board calibration missing."}
+        if not classifier_available():
+            return {"ok": False, "error": "Piece classifier not trained yet (run train_piece_classifier.py)."}
+        probs = self.classifier.predict_board(frame, geom)
+        if probs is None:
+            return {"ok": False, "error": "Piece classifier could not run."}
+        t = chess.WHITE if turn != "black" else chess.BLACK
+        res = infer_position(probs, turn=t)
+        return {"ok": True, **res, "rotation": geom.rotation}
+
+    def resume_position(self, fen, human_color=None, level=None):
+        try:
+            board = chess.Board((fen or "").strip())
+        except ValueError as exc:
+            return {"ok": False, "error": f"Invalid FEN: {exc}"}
+        if not board.is_valid():
+            return {"ok": False, "error": "Position isn't legal (check kings, pawns on 1st/8th rank, or opponent in check)."}
+        with self.lock:
+            if human_color in ("white", "black"):
+                self.settings["human_color"] = human_color
+                self.human_color = chess.WHITE if human_color == "white" else chess.BLACK
+            if level is not None:
+                self.settings["engine_level"] = max(0, min(20, int(level)))
+            config.save_settings(self.settings)
+            self.board = board
+            self.history, self.last_move, self.result = [], None, None
+            self.pending, self.pending_steps = None, []
+            self.coach_note, self.eval, self.hint, self.warnings = None, None, None, []
+            self.last_vision = None
+            self._eval_cache.clear()
+            if self.latest_canvas is not None and self.latest_frame is not None:
+                self._set_reference(self.latest_canvas, self.latest_frame)
+                self.resync_when_stable = False
+            else:
+                self.ref = None
+                self.resync_when_stable = True
+            self._sound("start")
+            if self.board.is_game_over():
+                self._game_over()
+            elif self.board.turn == self.human_color:
+                self._say("Position loaded. Your move." if not self.board.is_check()
+                          else "Position loaded. Check. Your move.")
+                self._start_human_turn()
+            else:
+                self._say("Position loaded. I'll move from here.")
+                self._start_engine_turn()
         self.publish()
         return {"ok": True}
 

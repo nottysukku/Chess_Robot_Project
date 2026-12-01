@@ -52,6 +52,7 @@
         <input type="range" min="0" max="20" id="level"><span id="level-name">—</span>
       </label>
       <button class="btn primary wide" id="btn-new">Start new game</button>
+      <button class="btn wide" id="btn-detect-pos" title="Scan any board position from the camera and continue playing from there">📷 Detect position &amp; continue</button>
       <div class="row gap">
         <button class="btn" id="btn-hint">💡 Hint</button>
         <button class="btn" id="btn-takeback">↶ Take back</button>
@@ -70,6 +71,13 @@
         <label>Promote to
           <select id="promo"><option value="q">Queen</option><option value="r">Rook</option>
             <option value="b">Bishop</option><option value="n">Knight</option></select></label>
+        <label>Speaker
+          <select id="voice-mode">
+            <option value="vocoder">English vocoder</option>
+            <option value="browser">Browser voice</option>
+          </select>
+        </label>
+        <div><button class="btn" type="button" id="btn-voice-test">🔊 Test voice</button></div>
       </div>
     </div>
   </section>
@@ -215,6 +223,47 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
+
+<!-- ============================== DETECT POSITION MODAL ============================== -->
+<div class="modal hidden" id="pos-modal">
+  <div class="modal-box pos-box">
+    <div class="modal-head">
+      <div>
+        <h2>Continue from detected board position</h2>
+        <p class="muted small">Compare with the camera view. Click any square to fix a piece if needed, pick whose turn it is, then press Continue.</p>
+      </div>
+      <button class="btn" id="pos-close">✕</button>
+    </div>
+    <div class="pos-grid">
+      <div>
+        <div class="card-title small muted">Top-down camera</div>
+        <div class="video-wrap square"><img id="pos-cam" alt="Top-down camera"></div>
+      </div>
+      <div>
+        <div class="card-title small muted">Detected board (click a square to edit)</div>
+        <div id="pos-board" class="pos-board"></div>
+        <div id="pos-palette" class="pos-palette"></div>
+      </div>
+    </div>
+    <div class="row gap pos-controls">
+      <div class="seg" id="pos-turn-seg">
+        <button class="on" data-turn="white">White to move</button>
+        <button data-turn="black">Black to move</button>
+      </div>
+      <div class="seg" id="pos-color-seg">
+        <button class="on" data-color="white">You play White</button>
+        <button data-color="black">You play Black</button>
+      </div>
+      <button class="btn" id="pos-rot-l" title="Rotate board 90° left and re-scan">⟲</button>
+      <button class="btn" id="pos-rot-r" title="Rotate board 90° right and re-scan">⟳</button>
+    </div>
+    <div class="row gap">
+      <button class="btn" id="pos-rescan">↻ Re-scan camera</button>
+      <span class="grow muted small" id="pos-status">Scanning…</span>
+      <button class="btn primary" id="pos-continue">▶ Continue game from here</button>
+    </div>
+  </div>
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>
